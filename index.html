@@ -5195,6 +5195,7 @@
         </div>
         <div id="sticker-modal">
             <div class="header"><span>我的表情</span><button class="btn btn-secondary btn-small" id="batch-add-sticker-btn">批量添加</button>
+            <button class="btn btn-secondary btn-small" id="import-stickers-from-file-btn">从文件导入</button>
                 <button class="btn btn-primary btn-small" id="add-new-sticker-btn">添加新表情</button>       
            </div>
             <div class="sticker-grid" id="sticker-grid-container"></div>
@@ -6377,6 +6378,7 @@
   
 </div>
 <input type="file" id="import-data-input" accept=".ee" style="display: none;">	
+<input type="file" id="sticker-import-file-input" accept=".txt" style="display: none;">
 <script>
  
     const URLBlacklist = []
@@ -16536,7 +16538,76 @@ await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 400));
                 currentStickerActionTarget = null;
             });
         }
+// ▼▼▼ 在 setupStickerSystem 函数的末尾添加以下代码 ▼▼▼
+const importFromFileBtn = document.getElementById('import-stickers-from-file-btn');
+const importFileInput = document.getElementById('sticker-import-file-input');
 
+
+
+    // ▼▼▼ 请用这个完整的代码块替换旧的 importFileInput.addEventListener 代码 ▼▼▼
+if (importFromFileBtn && importFileInput) {
+    importFromFileBtn.addEventListener('click', () => {
+        importFileInput.click();
+    });
+
+    importFileInput.addEventListener('change', async (event) => {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+            const content = e.target.result;
+            const lines = content.split('\n');
+            let importedCount = 0;
+            let errorCount = 0;
+
+            lines.forEach(line => {
+                const trimmedLine = line.trim();
+                if (!trimmedLine) return;
+
+                // --- 核心修正：使用查找首次出现位置的方式替代split ---
+                const separatorIndex = trimmedLine.search(/[:：]/); 
+
+                if (separatorIndex > -1) { // 确保找到了分隔符
+                    const name = trimmedLine.substring(0, separatorIndex).trim();
+                    const url = trimmedLine.substring(separatorIndex + 1).trim();
+
+                    if (name && (url.startsWith('http') || url.startsWith('data:image'))) {
+                        const newSticker = {
+                            id: `sticker_${Date.now()}_${Math.random()}`,
+                            name: name,
+                            data: url
+                        };
+                        db.myStickers.push(newSticker);
+                        importedCount++;
+                    } else {
+                        errorCount++;
+                    }
+                } else {
+                    errorCount++;
+                }
+                // --- 修正结束 ---
+            });
+
+            if (importedCount > 0) {
+                await saveData();
+                renderStickerGrid();
+                let message = `成功导入 ${importedCount} 个表情包！`;
+                if (errorCount > 0) {
+                    message += ` ${errorCount} 行格式错误已忽略。`;
+                }
+                showToast(message);
+            } else {
+                showToast('未找到有效格式的表情包数据。');
+            }
+        };
+
+        reader.readAsText(file, 'UTF-8');
+        event.target.value = null; // 重置输入框，以便可以再次选择同一个文件
+    });
+}
+// ▲▲▲ 替换到这里结束 ▲▲▲
+// ▲▲▲ 添加结束 ▲▲▲
         function renderStickerGrid() {
             stickerGridContainer.innerHTML = '';
             if (db.myStickers.length === 0) {
